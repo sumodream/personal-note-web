@@ -170,6 +170,29 @@ svg{display:block}
 .rem-name{font-size:13.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rem-meta{font-size:11.5px;color:var(--muted);margin-top:3px;display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .rem-item .icon-btn{flex:0 0 auto;width:26px;height:26px}
+/* ===== Markdown 文件导入 ===== */
+.md-drop{
+  border:1.5px dashed var(--line-strong);border-radius:12px;padding:24px 18px;margin-bottom:10px;
+  text-align:center;background:var(--bg);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s;
+}
+.md-drop:hover{border-color:var(--accent);background:var(--accent-soft)}
+.md-drop.over{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 3px var(--focus-ring)}
+.md-drop svg{width:26px;height:26px;color:var(--faint);margin:0 auto 8px;display:block}
+.md-drop.over svg{color:var(--accent)}
+.md-drop .t{font-size:13.5px;font-weight:600;color:var(--ink-2)}
+.md-drop .d{font-size:12px;color:var(--muted);margin-top:4px}
+.md-files{margin:2px 0 10px}
+.md-file{
+  display:flex;align-items:center;gap:8px;font-size:12.5px;padding:7px 10px;
+  border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:6px;
+}
+.md-file .ico{flex:0 0 14px;display:flex;color:var(--muted)}
+.md-file .ico svg{width:14px;height:14px}
+.md-file .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.md-file .sz{flex:0 0 auto;color:var(--faint);font-variant-numeric:tabular-nums}
+.md-file .icon-btn{flex:0 0 24px;width:24px;height:24px}
+.md-file .icon-btn svg{width:14px;height:14px}
+#md-count{font-size:12px;color:var(--muted);margin-bottom:14px}
 .menu-toggle{display:none}
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
@@ -694,7 +717,8 @@ const ICONS={
   img:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
   grip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></svg>',
   cloud:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 18.5a4.3 4.3 0 0 1 .3-8.6A5.4 5.4 0 0 1 17.7 12a3.3 3.3 0 0 1-1 6.5z"/><path d="M12 20v-5m0 0-2.4 2.4M12 15l2.4 2.4"/></svg>',
-  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 1 0-12 0c0 5.5-2 7-2 7h16s-2-1.5-2-7"/><path d="M13.7 19.5a2.1 2.1 0 0 1-3.4 0"/></svg>'
+  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 1 0-12 0c0 5.5-2 7-2 7h16s-2-1.5-2-7"/><path d="M13.7 19.5a2.1 2.1 0 0 1-3.4 0"/></svg>',
+  upload:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>'
 };
 
 /* ===== 数据与存储 ===== */
@@ -1633,6 +1657,7 @@ function viewNotes(){
   return `
   <div class="toolbar">
     <button class="btn" onclick="openNoteModal()">${ICONS.plus}新建笔记</button>
+    <button class="btn ghost" onclick="openImportModal()">${ICONS.upload}导入 MD</button>
     <div class="spacer"></div>
     <select class="select filter-select" onchange="noteSeriesFilter=this.value;render()">
       <option value="">全部系列</option>
@@ -1661,6 +1686,164 @@ function openNoteModal(id,presetSeries){editorPresetSeries=presetSeries||'';navi
 function openNoteDetail(id){openNoteModal(id);}
 function togglePin(id){const n=state.notes.find(x=>x.id===id);n.pinned=!n.pinned;n.updatedAt=Date.now();save();render();}
 function delNote(id){confirmDialog('删除这篇笔记？',()=>{state.notes=state.notes.filter(x=>x.id!==id);save();render();toast('已删除');});}
+
+/* ===== Markdown 文件导入 ===== */
+const IMPORT_MAX_FILE=1536*1024;    // 单篇上限 1.5 MB
+const IMPORT_MAX_TOTAL=4096*1024;  // 单次合计 4 MB
+let importFiles=[];
+function fmtSize(n){
+  n=+n||0;
+  if(n<1024)return n+' B';
+  if(n<1048576)return (n/1024).toFixed(1)+' KB';
+  return (n/1048576).toFixed(2)+' MB';
+}
+function stripFrontMatter(t){
+  return String(t||'').replace(/^\uFEFF/,'').replace(/^\s*---\r?\n[\s\S]*?\r?\n---\s*(\r?\n|$)/,'');
+}
+function mdDocTitle(text){
+  const s=stripFrontMatter(text).replace(/\r\n?/g,'\n');
+  let h1='',any='',para='',inFence=false;
+  for(const raw of s.split('\n')){
+    const t=raw.trim();
+    if(/^(```|~~~)/.test(t)){inFence=!inFence;continue;}   // 代码块里的内容不参与取标题
+    if(inFence||!t)continue;
+    const m=t.match(/^(#{1,6})\s+(.*)$/)||t.match(/^(#)([^#\s].*)$/);
+    if(m){
+      const c=cleanTitleLine(m[2]);
+      if(!c)continue;
+      if(m[1]==='#'&&!h1)h1=c;   // 文件里的一级标题优先
+      if(!any)any=c;             // 否则退而取第一个任意级别标题
+      continue;
+    }
+    if(!para&&!/^!\[[^\]]*\]\([^)]*\)$/.test(t))para=Array.from(cleanTitleLine(t)).slice(0,20).join('');
+  }
+  const pick=h1||any||para;
+  return pick?Array.from(pick).slice(0,80).join('').trim():'';
+}
+function normImportUrl(u){
+  u=String(u||'').trim();
+  if(!u)return '';
+  if(!/^https?:\/\//i.test(u))u='https://'+u.replace(/^\/+/,'');
+  return /^https?:\/\/[^\s]+$/i.test(u)?u:'';
+}
+function openImportModal(){
+  importFiles=[];
+  openModal('<div class="modal" style="max-width:560px">'
+    +'<div class="modal-head"><h3>导入 Markdown 笔记</h3><button class="icon-btn" onclick="closeModal()">'+ICONS.del+'</button></div>'
+    +'<div class="modal-body">'
+    +'<div class="md-drop" id="md-drop" onclick="importChoose()">'+ICONS.upload
+    +'<div class="t">把 .md 文件拖到这里，或点击选择</div>'
+    +'<div class="d">仅支持 Markdown（.md） · 单篇 '+(IMPORT_MAX_FILE/1024/1024)+' MB 以内</div></div>'
+    +'<input type="file" id="md-file" accept=".md,text/markdown" multiple style="display:none">'
+    +'<div class="md-files" id="md-files"></div>'
+    +'<div id="md-count"></div>'
+    +'<div class="field"><label>文章标题 <span class="hint">留空则取文件中的一级标题</span></label>'
+    +'<input class="input" id="md-title" maxlength="140" placeholder="留空则取文件里的一级标题"></div>'
+    +'<div class="field"><label>来源网址 <span class="hint">可选 · 关联网页原文</span></label>'
+    +'<input class="input" id="md-url" placeholder="https://…（可选）"></div>'
+    +'<div class="field"><label>归入系列 <span class="hint">可选</span></label>'
+    +'<select class="select" id="md-series">'+seriesOptions('')+'</select></div>'
+    +'<div class="modal-foot"><button class="btn ghost" onclick="closeModal()">取消</button>'
+    +'<button class="btn" id="md-go" onclick="doImport()" disabled>导入</button></div>'
+    +'</div></div>');
+  const input=$('#md-file'),zone=$('#md-drop'),mask=$('#modal-mask');
+  if(input)input.addEventListener('change',()=>{importAddFiles(input.files);input.value='';});
+  if(zone){
+    zone.addEventListener('dragenter',e=>{e.preventDefault();e.stopPropagation();zone.classList.add('over');});
+    zone.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();zone.classList.add('over');});
+    zone.addEventListener('dragleave',e=>{e.preventDefault();e.stopPropagation();zone.classList.remove('over');});
+    zone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();zone.classList.remove('over');importAddFiles(e.dataTransfer&&e.dataTransfer.files);});
+  }
+  // 弹窗内其它位置误拖文件时不跳转、不打开文件
+  if(mask){mask.addEventListener('dragover',e=>{if(e.dataTransfer)e.preventDefault();});mask.addEventListener('drop',e=>{if(e.dataTransfer)e.preventDefault();});}
+  renderImportList();
+}
+function importChoose(){const i=$('#md-file');if(i)i.click();}
+function importRemove(i){importFiles.splice(+i,1);renderImportList();}
+function renderImportList(){
+  const box=$('#md-files');if(!box)return;
+  box.innerHTML=importFiles.map((f,i)=>
+    '<div class="md-file"><span class="ico">'+ICONS.note+'</span>'
+    +'<span class="n" title="'+esc(f.name)+'">'+esc(f.name)+'</span>'
+    +'<span class="sz">'+fmtSize(f.size)+'</span>'
+    +'<button class="icon-btn" title="移除这个文件" onclick="importRemove('+i+')">'+ICONS.del+'</button></div>'
+  ).join('');
+  const total=importFiles.reduce((s,f)=>s+(f.size||0),0);
+  const cnt=$('#md-count');
+  if(cnt)cnt.textContent=importFiles.length?('已选 '+importFiles.length+' 篇 · 合计 '+fmtSize(total)):'还没有选择文件，可以先拖入或点击上方区域';
+  const multi=importFiles.length>1;
+  const t=$('#md-title'),u=$('#md-url');
+  if(t){
+    t.disabled=multi;
+    if(multi){t.value='';t.placeholder='批量导入时自动取每篇文件的一级标题';}
+    else t.placeholder='留空则取文件里的一级标题';
+  }
+  if(u){
+    u.disabled=multi;
+    if(multi){u.value='';u.placeholder='批量导入时不填来源网址';}
+    else u.placeholder='https://…（可选）';
+  }
+  const go=$('#md-go');if(go)go.disabled=!importFiles.length;
+}
+function importAddFiles(files){
+  const arr=Array.prototype.slice.call(files||[]).filter(Boolean);
+  if(!arr.length)return;
+  const bad=[],tooBig=[];
+  let total=importFiles.reduce((s,f)=>s+(f.size||0),0);
+  const jobs=[];
+  arr.forEach(f=>{
+    const nm=f.name||'未命名';
+    if(!/\.md$/i.test(nm)){bad.push(nm);return;}
+    if((f.size||0)>IMPORT_MAX_FILE||(f.size||0)===0){tooBig.push(nm);return;}
+    if(total+(f.size||0)>IMPORT_MAX_TOTAL){tooBig.push(nm);return;}
+    total+=(f.size||0);
+    jobs.push(new Promise(res=>{
+      const fr=new FileReader();
+      fr.onload=()=>res({name:nm,size:f.size,text:String(fr.result||'')});
+      fr.onerror=()=>res(null);
+      try{fr.readAsText(f,'UTF-8');}catch(e){res(null);}
+    }));
+  });
+  if(bad.length)toast('只支持 .md 文件，已忽略 '+(bad.length>3?(bad.slice(0,3).join('、')+' 等 '+bad.length+' 个'):bad.join('、')));
+  if(tooBig.length)toast('文件为空或超出大小上限，已忽略 '+(tooBig.length>3?(tooBig.slice(0,3).join('、')+' 等'):tooBig.join('、')));
+  if(!jobs.length){renderImportList();return;}
+  Promise.all(jobs).then(list=>{
+    const ok=list.filter(Boolean);
+    importFiles=importFiles.concat(ok);
+    renderImportList();
+    if(ok.length)toast('已读取 '+ok.length+' 个文件');
+  });
+}
+function doImport(){
+  if(!importFiles.length){toast('请先选择 .md 文件');return;}
+  const single=importFiles.length===1;
+  const rawUrl=single?fv('md-url'):'';
+  const url=normImportUrl(rawUrl);
+  if(rawUrl&&!url){toast('来源网址格式不正确，例：https://example.com/post');return;}
+  const seriesId=fv('md-series')||null;
+  const fixedTitle=(single?fv('md-title'):'').slice(0,140);
+  const seen=new Set(state.notes.map(n=>String(n.content||'').trim()));
+  const created=[];
+  let dup=0,empty=0;
+  importFiles.forEach(f=>{
+    const text=String(f.text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+    if(!text.trim()){empty++;return;}
+    const key=text.trim();
+    if(seen.has(key)){dup++;return;}
+    seen.add(key);
+    const title=(fixedTitle||mdDocTitle(text)||String(f.name||'').replace(/\.md$/i,'')||'未命名笔记').slice(0,140);
+    created.push({id:uid(),title:title,content:text,url:url,seriesId:seriesId,pinned:false,createdAt:Date.now(),updatedAt:Date.now()});
+  });
+  if(!created.length){
+    toast('没有可导入的内容'+(empty?'（'+empty+' 篇为空）':'')+(dup?'（'+dup+' 篇与已有笔记重复）':''));
+    return;
+  }
+  state.notes=created.concat(state.notes);
+  save();
+  closeModal();
+  navigate('#/notes');
+  toast('已导入 '+created.length+' 篇笔记'+(dup?'，跳过 '+dup+' 篇重复':'')+(empty?'，跳过 '+empty+' 篇空文件':''));
+}
 /* ===== 书签视图 ===== */
 let webSeriesFilter='';
 function viewWebnotes(){
@@ -2302,6 +2485,12 @@ function initEvents(){
     rd.readAsText(f,'utf-8');
   });
   document.body.appendChild(fi);
+  // 拖入文件时不让浏览器直接打开文件（导入框自己会接管 drop）
+  ['dragover','drop'].forEach(evt=>window.addEventListener(evt,e=>{
+    const dt=e.dataTransfer;
+    if(!dt||!dt.types)return;
+    if(Array.prototype.indexOf.call(dt.types,'Files')>=0)e.preventDefault();
+  }));
 }
 async function exportData(){
   toast('正在打包备份…');
