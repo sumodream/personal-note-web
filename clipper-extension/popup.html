@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>灵感工作台剪藏</title>
+<style>
+  :root{--accent:#2F7D6A;--accent-deep:#23614F;--ink:#26292B;--ink-2:#4C5256;--muted:#7A8175;--line:#DFE2D9;--card:#fff;--bg:#F6F5F0}
+  *{box-sizing:border-box}
+  body{width:320px;margin:0;padding:16px 16px 14px;font:13px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--card)}
+  h1{font-size:15px;margin:0 0 2px;display:flex;align-items:center;gap:8px}
+  h1 img{width:18px;height:18px}
+  .lead{color:var(--muted);font-size:12px;margin:0 0 12px}
+  label{display:block;font-size:12px;font-weight:600;color:var(--ink-2);margin:10px 0 4px}
+  input{width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;outline:none;background:var(--bg)}
+  input:focus{border-color:var(--accent);background:#fff;box-shadow:0 0 0 3px rgba(47,125,106,.14)}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:3px;min-height:16px}
+  .row{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+  #status{font-size:12px;color:var(--accent);opacity:0;transition:opacity .25s}
+  #status.on{opacity:1}
+  #open{border:none;background:none;color:var(--accent);font-size:12.5px;font-weight:600;cursor:pointer;padding:0}
+  #open:hover{text-decoration:underline}
+  .use{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .use b{color:var(--ink-2);font-weight:600}
+</style>
+</head>
+<body>
+  <h1><img src="icons/icon32.png" alt="">灵感工作台剪藏</h1>
+  <p class="lead">在网页上选中文字 → 右键 →「剪藏到灵感工作台」。新标签页会打开工作台并填好内容，按 Ctrl+S 或点保存即可入库。</p>
+
+  <label for="app">工作台地址</label>
+  <input id="app" type="text" spellcheck="false" placeholder="https://sumodream.github.io/personal-note-web/">
+  <div class="hint" id="app-hint">以后换了域名，只改这里。</div>
+
+  <label for="series">默认系列（可选）</label>
+  <input id="series" type="text" placeholder="填系列名称，如：读书卡片">
+  <div class="hint">留空则不归类。填的名称需与工作台里的系列名完全一致。</div>
+
+  <div class="row">
+    <span id="status">已保存</span>
+    <button id="open" type="button">打开工作台 →</button>
+  </div>
+
+  <div class="use">
+    <b>两个右键菜单</b><br>
+    「笔记」带走选中文字、页面标题和网址；「待看」带走链接（右键链接时）或当前页，选中文字会放进备注。<br>
+    插件不保存内容、不接触 Token，一切写入都在工作台页面里完成。
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

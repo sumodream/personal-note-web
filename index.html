@@ -1194,6 +1194,7 @@ function afterRender(){
     });
     refreshPreview();
     ed.focus();
+    applyClip();
   }
   if(route==='#/gantt')applyGanttScroll();
 }
@@ -1683,6 +1684,53 @@ function noteCard(n){
   </div>`;
 }
 function openNoteModal(id,presetSeries){editorPresetSeries=presetSeries||'';navigate(id?'#/notes/e/'+id:'#/notes/new');}
+/* 剪藏预填：浏览器插件通过 ?clip=1&kind=note|later&title=…&url=…&text=…&series=… 带入；只填充编辑器，不自动保存 */
+let clipPreset=null;
+const CLIP_MAX=6000,CLIP_TITLE_MAX=140;   // 标题上限与编辑器 maxlength=140 一致，正文上限与插件 MAX_TEXT 一致
+function parseClip(q){
+  const p=new URLSearchParams(q||'');
+  const g=k=>{try{return (p.get(k)||'').trim();}catch(e){return '';}};
+  return {k:g('kind'),t:g('title'),u:g('url'),b:g('text'),s:g('series'),trunc:g('trunc')};
+}
+function clipAllowed(){
+  try{return location.protocol==='file:'||/^https?:$/.test(location.protocol);}
+  catch(e){return false;}
+}
+function clipFromSearch(q){
+  if(!/[?&]clip=1(?:&|$)/.test(q||''))return null;
+  const p=parseClip(q);
+  const t=Array.from(p.t).slice(0,CLIP_TITLE_MAX).join('');
+  const b=Array.from(p.b).slice(0,CLIP_MAX).join('');
+  if(!(t||p.u||b))return null;
+  return {k:p.k==='later'?'later':'note',t:t,u:p.u,b:b,s:p.s,trunc:p.trunc==='1'};
+}
+function clipSeriesMatch(sel,name){
+  // 系列既可用 id 匹配，也可直接用系列名称（插件设置里填名称更直观）
+  if(!sel||!name)return null;
+  const opts=[].slice.call(sel.options||[]);
+  return opts.find(o=>o.value===name)||(opts.find(o=>o.textContent.trim()===name)||null);
+}
+function applyClip(){
+  if(!clipPreset)return;
+  const c=clipPreset;clipPreset=null;
+  if(c.k==='later'){if(route!=='#/readlater/new')return;}
+  else if(route!=='#/notes/new')return;
+  const ttl=$('#ed-title'),ta=$('#ed-content'),url=$('#ed-url'),sel=$('#ed-series');
+  if(!ta)return;
+  if(c.b)ta.value=c.b;
+  if(ttl&&!ttl.value)ttl.value=c.t;
+  if(url&&!url.value)url.value=c.u;
+  const hit=clipSeriesMatch(sel,c.s);
+  if(hit)sel.value=hit.value;
+  editorDirty=true;
+  refreshPreview();
+  if(ttl&&c.t){try{ttl.setSelectionRange(c.t.length,c.t.length);}catch(e){}}
+  const parts=[];
+  if(c.t)parts.push('标题');
+  if(c.b)parts.push(c.k==='later'?'备注':'正文');
+  if(c.u)parts.push('来源网址');
+  toast('来自网页剪藏：已带入'+(parts.join('、')||'空白编辑器')+'，按需修改后保存'+(c.trunc?'（内容过长，已截断）':''));
+}
 function openNoteDetail(id){openNoteModal(id);}
 function togglePin(id){const n=state.notes.find(x=>x.id===id);n.pinned=!n.pinned;n.updatedAt=Date.now();save();render();}
 function delNote(id){confirmDialog('删除这篇笔记？',()=>{state.notes=state.notes.filter(x=>x.id!==id);save();render();toast('已删除');});}
@@ -2736,7 +2784,12 @@ function applyRemote(env){
   syncDirty=false;
   syncTimer&&clearTimeout(syncTimer);syncTimer=null;
   syncMeta.version=env.version||'';syncMeta.savedAt=env.savedAt||Date.now();syncMeta.lastError='';
-  persistSyncCfg();updateSyncBadge();render();
+  persistSyncCfg();updateSyncBadge();
+  // 编辑器里有未保存内容（含刚带入的剪藏）时不整页重渲染，避免把正在写的东西冲掉
+  if(editorDirty&&(route.indexOf('/e/')>0||route.endsWith('/new'))){
+    updateNav();toast('已从云端更新数据（当前编辑内容已保留）');return true;
+  }
+  render();
   return true;
 }
 function schedulePush(){
@@ -2885,6 +2938,15 @@ function syncClear(){
 let savedTheme=null;try{savedTheme=localStorage.getItem('idea-studio-theme');}catch(e){}
 applyTheme(savedTheme||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
 initEvents();
+// 网页剪藏入口：?clip=1&kind=note|later&title=…&url=…&text=…&series=… —— 只预填，不自动保存
+let clipRoute='';
+try{
+  if(clipAllowed())clipPreset=clipFromSearch(location.search);
+  if(clipPreset)clipRoute=clipPreset.k==='later'?'#/readlater/new':'#/notes/new';
+  // 读完立刻把参数从地址栏抹掉：刷新不会再次带入，剪藏内容也不会留在浏览历史里
+  if(clipRoute){try{history.replaceState(null,'',location.pathname+clipRoute);}catch(e){}}
+}catch(e){clipPreset=null;clipRoute='';}
+route=clipRoute||(location.hash||'#/');
 render();
 syncCfg=loadSyncCfg();
 updateSyncBadge();
